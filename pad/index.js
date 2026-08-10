@@ -282,12 +282,7 @@ window.updateRounding = () => {
 
 document.querySelectorAll('.custom-touch').forEach(container => {
 
-    let currentPad = undefined;
-    let drawPath = (e) => {
-        if (selectedElements.length > 0) {
-            return;
-        }
-        let cursorsvg = document.getElementById('svgcursors').querySelector('svg');
+    let getSvgXY = (e) => {
         let imgsvg = document.getElementById('svgimg').querySelector('svg');
         let width = imgsvg.getAttribute('width');
         if (!width) {
@@ -315,6 +310,57 @@ document.querySelectorAll('.custom-touch').forEach(container => {
         y = y * zoom;
         x = x - (x % rounding);
         y = y - (y % rounding);
+        return {x, y};
+    };
+
+    let getClosestElementsNodeAtXY = (els, x, y) => {
+        let nodes = [];
+        els.forEach(el => {
+            let path = el.getAttribute('d');
+            let elNodes = path.split(/[MLZ]/).map(s => s.trim()).filter(s => s.length > 0).map(s => {
+                let [px, py] = s.split(' ').map(Number);
+                return {x: px, y: py, d: Math.hypot(px - x, py - y), el};
+            });
+            nodes.push(...elNodes);
+        });
+        nodes.sort((a, b) => a.d - b.d);
+        return nodes[0];
+    };
+
+    let currentNode = undefined;
+    let selectNode = (e) => {
+        let {x, y} = getSvgXY(e);
+        let closestNode = getClosestElementsNodeAtXY(selectedElements, x, y);
+        currentNode = closestNode;
+    };
+
+    let dragNode = (e) => {
+        if (currentNode === undefined) {
+            return;
+        }
+        let {x, y} = getSvgXY(e);
+        let path = currentNode.el.getAttribute('d');
+        path = path.replace(
+            String(currentNode.x) + ' ' + String(currentNode.y),
+            String(x) + ' ' + String(y)
+        );
+        currentNode.x = x;
+        currentNode.y = y;
+        currentNode.el.setAttribute('d', path);
+    };
+
+    let deselectNode = () => {
+        currentNode = undefined;
+    };
+
+    let currentPad = undefined;
+    let drawPath = (e) => {
+        if (selectedElements.length > 0) {
+            selectNode(e);
+            return;
+        }
+        let {x, y} = getSvgXY(e);
+        let cursorsvg = document.getElementById('svgcursors').querySelector('svg');
         if (currentPad === undefined) { 
             currentPad = "M " + x + " " + y;
             cursorsvg.innerHTML = '<path d="' + currentPad + ' L ' + (x + 4) + ' ' + (y + 4) + ' Z" />';
@@ -462,7 +508,9 @@ document.querySelectorAll('.custom-touch').forEach(container => {
             let y = touch1.screenY + (touch2.screenY - touch1.screenY) / 2;
             let scale = Math.hypot(touch2.screenX - touch1.screenX, touch2.screenY - touch1.screenY);
             updatePanning(x, y, scale);
+            return;
         }
+        dragNode(e);
     });
     container.addEventListener('touchend', e => {
         e.preventDefault();
@@ -475,6 +523,7 @@ document.querySelectorAll('.custom-touch').forEach(container => {
                 stopPanning();
             }
         }
+        deselectNode();
     });
 
     // desktop
@@ -505,15 +554,23 @@ document.querySelectorAll('.custom-touch').forEach(container => {
     });
     container.addEventListener('mousemove', e => {
         e.preventDefault();
-        mouseX = e.screenX;
-        mouseY = e.screenY;
-        updatePanning(mouseX, mouseY, 1);
+        if (panStarted) {
+            mouseX = e.screenX;
+            mouseY = e.screenY;
+            updatePanning(mouseX, mouseY, 1);
+            return;
+        }
+        if (currentNode) {
+            dragNode(e);
+        }
     });
     container.addEventListener('mouseup', e => {
         stopPanning();
+        deselectNode();
     });
     container.addEventListener('mouseleave', e => {
         stopPanning();
+        deselectNode();
     });
     let wheelTO = undefined;
     let wheelScale = 1;
