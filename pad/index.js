@@ -177,6 +177,13 @@ let selectElement = el => {
     toggleToEl(selectedElements.length > 0 ? 'pathtools' : 'svgtools');
 };
 
+let redrawCursors = () => {
+    selectedCursors.forEach((cursor, i) => {
+        let el = selectedElements[i];
+        cursor.setAttribute('d', el.getAttribute('d'));
+    });
+};
+
 window.removeElements = () => {
     selectedElements.forEach(el => {
         el.remove();
@@ -347,6 +354,7 @@ document.querySelectorAll('.custom-touch').forEach(container => {
         currentNode.x = x;
         currentNode.y = y;
         currentNode.el.setAttribute('d', path);
+        redrawCursors();
     };
 
     let deselectNode = () => {
